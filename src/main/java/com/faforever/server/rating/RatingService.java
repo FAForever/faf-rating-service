@@ -8,7 +8,9 @@ import com.faforever.server.message.service.RatingUpdate;
 import com.faforever.server.rating.dto.GamePlayerStats;
 import com.faforever.server.rating.dto.GameRateDetails;
 import com.faforever.server.rating.dto.Leaderboard;
+import com.faforever.server.rating.RatingMetrics.GlobalAdjustment;
 import com.faforever.server.rating.dto.PlayerRating;
+import io.micrometer.core.annotation.Timed;
 import jakarta.enterprise.context.ApplicationScoped;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -37,18 +39,22 @@ class RatingService {
 
     private final RatingServiceRepository ratingServiceRepository;
 
+    private final RatingMetrics ratingMetrics;
+
     private final double adjustmentMaxRating;
 
     public RatingService(TwoTeamTrueSkillService twoTeamTrueSkillService,
                          @Channel("rating-update") Emitter<RatingUpdate> ratingUpdateEmitter,
-                         RatingServiceRepository ratingServiceRepository,
+                         RatingServiceRepository ratingServiceRepository, RatingMetrics ratingMetrics,
                          @ConfigProperty(name = "faf.rating.adjustment-max-rating") double adjustmentMaxRating) {
         this.twoTeamTrueSkillService = twoTeamTrueSkillService;
         this.ratingUpdateEmitter = ratingUpdateEmitter;
         this.ratingServiceRepository = ratingServiceRepository;
         this.adjustmentMaxRating = adjustmentMaxRating;
+        this.ratingMetrics = ratingMetrics;
     }
 
+    @Timed(value = "faf.rating.rate", histogram = true)
     void rate(GameRateDetails gameRateDetails) {
         // This done for backwards compatibility reasons. Technically the game service should fully own the validity column
         // however since the UNKNOWN_RESULT really indicates a rating problem the rating service owns it. Ideally
@@ -58,6 +64,7 @@ class RatingService {
                      GameValidity.UNKNOWN_RESULT,
                      gameRateDetails.teams().stream().map(GameRateDetails.Team::outcome).toList());
             ratingServiceRepository.updateGameValidity(gameRateDetails.gameId(), GameValidity.UNKNOWN_RESULT);
+            ratingMetrics.unknownResultGame();
             return;
         }
 
@@ -120,6 +127,7 @@ class RatingService {
                     leaderboardRatingEntity = new LeaderboardRatingEntity(playerId, leaderboard.id(),
                                                                           currentPlayerRating.mean(),
                                                                           currentPlayerRating.deviation());
+                    ratingMetrics.ratingCreated(leaderboard);
                 }
                 PlayerRating newPlayerRating = newPlayerRatings.get(playerId);
                 if (newPlayerRating == null) {
@@ -128,6 +136,10 @@ class RatingService {
 
                 LeaderboardRatingJournalEntity leaderboardRatingJournalEntity = leaderboardRatingEntity.updateRating(
                         playerStats.id(), newPlayerRating, win);
+                LOG.debug("Player {} ({}) {} rating: {} -> {}", playerId, outcome, leaderboard.technicalName(),
+                          currentPlayerRatings.get(playerId), newPlayerRating);
+                ratingMetrics.ratingChanged(leaderboard, outcome, leaderboardRatingJournalEntity.getBeforeMean(),
+                                            leaderboardRatingJournalEntity.getAfterMean());
                 updatedLeaderboardRatings.add(leaderboardRatingEntity);
                 newLeaderboardRatingJournals.add(leaderboardRatingJournalEntity);
                 ratingUpdates.add(new RatingUpdate(gameRateDetails.gameId(), playerId, leaderboard.technicalName(),
@@ -161,7 +173,9 @@ class RatingService {
                         currentPlayerGlobalRating == null ||
                         currentPlayerRating.displayedRating() < currentPlayerGlobalRating.displayedRating()) {
                         LOG.debug(
-                                "Not adjusting players global rating since leaderboard rating is below their global rating");
+                                "Not adjusting player {} global rating, their {} rating {} displays below their global rating {}",
+                                playerId, leaderboard.technicalName(), currentPlayerRating, currentPlayerGlobalRating);
+                        ratingMetrics.globalAdjustment(leaderboard, GlobalAdjustment.BELOW_GLOBAL);
                         return;
                     }
 
@@ -174,9 +188,16 @@ class RatingService {
                         throw new IllegalStateException("No new adjusted rating for player id %d".formatted(playerId));
                     }
 
-                    if (currentPlayerGlobalRating.displayedRating() >= newPlayerAdjustedRating.displayedRating() ||
-                        newPlayerAdjustedRating.displayedRating() > adjustmentMaxRating) {
-                        LOG.debug("Not adjusting players global rating");
+                    if (currentPlayerGlobalRating.displayedRating() >= newPlayerAdjustedRating.displayedRating()) {
+                        LOG.debug("Not adjusting player {} global rating, it wouldn't go up: {} -> {}", playerId,
+                                  currentPlayerGlobalRating, newPlayerAdjustedRating);
+                        ratingMetrics.globalAdjustment(leaderboard, GlobalAdjustment.NOT_HIGHER);
+                        return;
+                    }
+                    if (newPlayerAdjustedRating.displayedRating() > adjustmentMaxRating) {
+                        LOG.debug("Not adjusting player {} global rating, it would display above {}: {} -> {}",
+                                  playerId, adjustmentMaxRating, currentPlayerGlobalRating, newPlayerAdjustedRating);
+                        ratingMetrics.globalAdjustment(leaderboard, GlobalAdjustment.ABOVE_MAXIMUM);
                         return;
                     }
 
@@ -187,10 +208,16 @@ class RatingService {
                         leaderboardRatingEntity = new LeaderboardRatingEntity(playerId, GLOBAL_LEADERBOARD.id(),
                                                                               currentPlayerGlobalRating.mean(),
                                                                               currentPlayerGlobalRating.deviation());
+                        ratingMetrics.ratingCreated(GLOBAL_LEADERBOARD);
                     }
 
                     LeaderboardRatingJournalEntity leaderboardRatingJournalEntity = leaderboardRatingEntity.updateRating(
                             playerStats.id(), newPlayerAdjustedRating, win);
+                    LOG.debug("Player {} ({}) global rating adjusted: {} -> {}", playerId, outcome,
+                              currentPlayerGlobalRating, newPlayerAdjustedRating);
+                    ratingMetrics.globalAdjustment(leaderboard, GlobalAdjustment.APPLIED);
+                    ratingMetrics.ratingChanged(GLOBAL_LEADERBOARD, outcome, leaderboardRatingJournalEntity.getBeforeMean(),
+                                            leaderboardRatingJournalEntity.getAfterMean());
                     updatedLeaderboardRatings.add(leaderboardRatingEntity);
                     newLeaderboardRatingJournals.add(leaderboardRatingJournalEntity);
                     ratingUpdates.add(
@@ -205,6 +232,10 @@ class RatingService {
 
         ratingServiceRepository.saveNewLeaderboardRatings(updatedLeaderboardRatings, newLeaderboardRatingJournals);
         ratingUpdates.forEach(ratingUpdateEmitter::send);
+        ratingMetrics.gameRated(leaderboard, winningTeam == null);
+        LOG.info("Rated {} game ({}): {} {} ratings, {} global ratings adjusted", leaderboard.technicalName(),
+                 winningTeam == null ? "draw" : "decided", playerGamePlayerStats.size(), leaderboard.technicalName(),
+                 updatedLeaderboardRatings.size() - playerGamePlayerStats.size());
     }
 
     /// Whether the teams' results decide the game: exactly one team won (the others may have unknown results), every
@@ -230,6 +261,7 @@ class RatingService {
                                                                                  Map<Integer, Map<Integer, LeaderboardRatingEntity>> playerLeaderboardRatings,
                                                                                  Leaderboard leaderboard) {
         int originalLeaderboardId = leaderboard.id();
+        String technicalName = leaderboard.technicalName();
         List<Integer> orderedLeaderboardIds = new ArrayList<>();
         do {
             orderedLeaderboardIds.add(leaderboard.id());
@@ -243,6 +275,11 @@ class RatingService {
                                                              .filter(Objects::nonNull)
                                                              .findFirst()
                                                              .map(leaderboardRating -> {
+                                                                 if (leaderboardRating.getLeaderboardId() != originalLeaderboardId) {
+                                                                     LOG.debug("Player {} has no {} rating, starting from their rating on leaderboard {}",
+                                                                               playerId, technicalName,
+                                                                               leaderboardRating.getLeaderboardId());
+                                                                 }
                                                                  double mean = leaderboardRating.getMean();
                                                                  double deviation = leaderboardRating.getLeaderboardId() ==
                                                                                     originalLeaderboardId ||
@@ -255,6 +292,8 @@ class RatingService {
                                                                  return new PlayerRating(mean, deviation);
                                                              })
                                                              .orElseGet(() -> {
+                                                                 LOG.debug("Player {} has no {} rating, starting from the initial rating",
+                                                                           playerId, technicalName);
                                                                  PlayerRating initialRating = twoTeamTrueSkillService.initialRating();
                                                                  return new PlayerRating(initialRating.mean(),
                                                                                          initialRating.deviation());

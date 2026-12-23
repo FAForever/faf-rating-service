@@ -94,6 +94,10 @@ mp:
 
 "%test":
   quarkus:
+    http:
+      test-port: 0
+    management:
+      test-port: 0
     datasource:
       jdbc:
         additional-jdbc-properties:

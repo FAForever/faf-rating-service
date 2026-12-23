@@ -1,5 +1,6 @@
 package com.faforever.server.interceptor.cdi;
 
+import com.faforever.server.message.service.GameResultsCreate;
 import jakarta.annotation.Priority;
 import jakarta.interceptor.AroundInvoke;
 import jakarta.interceptor.Interceptor;
@@ -12,20 +13,16 @@ import org.slf4j.MDC;
 @Interceptor
 public class MDCInterceptor {
 
-    public static final String COMMAND = "command";
-    public static final String REQUEST_ID = "requestId";
-    public static final String PLAYER_ID = "playerId";
-    public static final String SESSION_ID = "sessionId";
     public static final String GAME_ID = "gameId";
 
     @AroundInvoke
     Object logInvocation(InvocationContext context) throws Exception {
-        boolean hasMessage = false;
-        boolean hasSession = false;
-
         @Nullable Object[] parameters = context.getParameters();
         if (parameters.length == 1) {
             switch (parameters[0]) {
+                case GameResultsCreate(int gameId, _) -> {
+                    MDC.put(GAME_ID, String.valueOf(gameId));
+                }
                 case null, default -> {}
             }
         }
@@ -33,14 +30,7 @@ public class MDCInterceptor {
         try {
             return context.proceed();
         } finally {
-            if (hasSession) {
-                MDC.remove(SESSION_ID);
-                MDC.remove(PLAYER_ID);
-            }
-            if (hasMessage) {
-                MDC.remove(COMMAND);
-                MDC.remove(REQUEST_ID);
-            }
+            MDC.remove(GAME_ID);
         }
     }
 

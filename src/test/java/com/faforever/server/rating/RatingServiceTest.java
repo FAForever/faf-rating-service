@@ -5,6 +5,7 @@ import com.faforever.server.domain.GameValidity;
 import com.faforever.server.domain.LeaderboardRatingEntity;
 import com.faforever.server.domain.LeaderboardRatingJournalEntity;
 import com.faforever.server.message.service.RatingUpdate;
+import com.faforever.server.rating.RatingMetrics.GlobalAdjustment;
 import com.faforever.server.rating.dto.GamePlayerStats;
 import com.faforever.server.rating.dto.GameRateDetails;
 import com.faforever.server.rating.dto.Leaderboard;
@@ -71,6 +72,9 @@ class RatingServiceTest {
     @InjectMock
     Emitter<RatingUpdate> emitter;
 
+    @InjectMock
+    RatingMetrics ratingMetrics;
+
     @BeforeEach
     void setUp() {
         when(trueSkillService.initialRating()).thenReturn(INITIAL_RATING);
@@ -100,6 +104,11 @@ class RatingServiceTest {
                    equalTo(new RatingUpdate(GAME_ID, 1, GLOBAL.technicalName(), 1600, 180, 1500, 200, VICTORY)));
         assertThat(update(updates, 2, GLOBAL),
                    equalTo(new RatingUpdate(GAME_ID, 2, GLOBAL.technicalName(), 1400, 180, 1500, 200, DEFEAT)));
+
+        verify(ratingMetrics).gameRated(GLOBAL, false);
+        verify(ratingMetrics).ratingChanged(GLOBAL, VICTORY, 1500, 1600);
+        verify(ratingMetrics).ratingChanged(GLOBAL, DEFEAT, 1500, 1400);
+        verify(ratingMetrics, never()).ratingCreated(any());
     }
 
     @Test
@@ -115,6 +124,7 @@ class RatingServiceTest {
         Saved saved = saved();
         assertRating(saved.rating(1, GLOBAL), 1700, 400, 1, 1);
         assertJournal(saved.journal(1, GLOBAL), 1500, 500, 1700, 400);
+        verify(ratingMetrics).ratingCreated(GLOBAL);
     }
 
     @Test
@@ -171,6 +181,7 @@ class RatingServiceTest {
         assertRating(rating1, 1500, 190, 1, 0);
         assertRating(rating2, 1500, 190, 1, 0);
         assertThat(sentUpdates(2).stream().map(RatingUpdate::outcome).toList(), everyItem(equalTo(DRAW)));
+        verify(ratingMetrics).gameRated(GLOBAL, true);
     }
 
     @Test
@@ -248,6 +259,9 @@ class RatingServiceTest {
         List<RatingUpdate> updates = sentUpdates(3);
         assertThat(update(updates, 1, GLOBAL),
                    equalTo(new RatingUpdate(GAME_ID, 1, GLOBAL.technicalName(), 1100, 95, 1000, 100, VICTORY)));
+        verify(ratingMetrics).globalAdjustment(LADDER, GlobalAdjustment.APPLIED);
+        verify(ratingMetrics).globalAdjustment(LADDER, GlobalAdjustment.BELOW_GLOBAL);
+        verify(ratingMetrics).ratingChanged(GLOBAL, VICTORY, 1000, 1100);
     }
 
     @Test
@@ -293,6 +307,7 @@ class RatingServiceTest {
                    contains(LADDER.id(), LADDER.id()));
         assertThat(sentUpdates(2).stream().map(RatingUpdate::leaderboardTechnicalName).toList(),
                    everyItem(equalTo(LADDER.technicalName())));
+        verify(ratingMetrics, times(2)).globalAdjustment(LADDER, GlobalAdjustment.BELOW_GLOBAL);
     }
 
     @Test
@@ -317,6 +332,7 @@ class RatingServiceTest {
 
         assertThat(saved().ratings(), hasSize(2));
         assertRating(winnerGlobal, 1500, 100, 0, 0);
+        verify(ratingMetrics).globalAdjustment(LADDER, GlobalAdjustment.ABOVE_MAXIMUM);
     }
 
     @Test
@@ -341,6 +357,7 @@ class RatingServiceTest {
 
         assertThat(saved().ratings(), hasSize(2));
         assertRating(loserGlobal, 1000, 100, 0, 0);
+        verify(ratingMetrics).globalAdjustment(LADDER, GlobalAdjustment.NOT_HIGHER);
     }
 
     @Test
@@ -366,6 +383,7 @@ class RatingServiceTest {
         assertJournal(saved.journal(2, GLOBAL), 1500, 500, 1450, 300);
         assertThat(saved.ratings().stream().filter(rating -> rating.getLeaderboardId() == LADDER.id()).toList(),
                    hasSize(2));
+        verify(ratingMetrics).ratingCreated(GLOBAL);
     }
 
     @ParameterizedTest
@@ -385,6 +403,7 @@ class RatingServiceTest {
         ratingService.rate(game);
 
         verify(repository).updateGameValidity(GAME_ID, GameValidity.UNKNOWN_RESULT);
+        verify(ratingMetrics).unknownResultGame();
         verify(trueSkillService, never()).rate(any(), anyMap());
         verify(repository, never()).saveNewLeaderboardRatings(any(), any());
         verify(emitter, never()).send(any(RatingUpdate.class));
