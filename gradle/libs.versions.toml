@@ -32,7 +32,7 @@ hamcrest = { module = "org.hamcrest:hamcrest" }
 mockito-core = { module = "org.mockito:mockito-core" }
 
 # Other
-lombok = { module = "org.projectlombok:lombok", version = "1.18.42" }
+lombok = { module = "org.projectlombok:lombok", version = "1.18.48" }
 jsonassert = { module = "org.skyscreamer:jsonassert", version = "1.5.3" }
 jskills = { module = "de.gesundkrank.jskills:jskills", version = "1.1" }
 
