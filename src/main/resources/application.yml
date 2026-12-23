@@ -1,0 +1,152 @@
+quarkus:
+  log:
+    level: INFO
+    console:
+      format: "%d{yyyy-MM-dd HH:mm:ss,SSS} %-5p [%c] (%t) %s %X%e%n"
+  devservices:
+    enabled: false
+  application:
+    name: faf-rating-service
+  datasource:
+    db-kind: mariadb
+  hibernate-orm:
+    schema-management:
+      strategy: none
+  management:
+    enabled: true
+  http:
+    host-enabled: false
+  cache:
+    caffeine:
+      metrics-enabled: true
+      expire-after-read: 1h
+      "leaderboard":
+        maximum-size: 8
+  test:
+    profile: test,devservices
+
+faf:
+  minimum-database-version: 146
+  rating:
+    # Leaderboard games only adjust a player's global rating while its displayed rating stays at or below this
+    adjustment-max-rating: ${RATING_ADJUSTMENT_MAX_RATING:1400}
+    trueskill:
+      initial-mean: ${TRUESKILL_INITIAL_MEAN:1500}
+      initial-deviation: ${TRUESKILL_INITIAL_DEVIATION:500}
+      beta: ${TRUESKILL_BETA:240}
+      # TrueSkill's tau
+      dynamics-factor: ${TRUESKILL_DYNAMICS_FACTOR:10}
+      draw-probability: ${TRUESKILL_DRAW_PROBABILITY:0.10}
+
+# Shared by the application's channels and the integration test channels
+reference:
+  faf:
+    instance-id: ${HOSTNAME:local}
+    lobby-exchange: ${LOBBY_EXCHANGE_NAME:faf-lobby}
+    routing-key:
+      game-results-create: success.gameResults.create
+      rating-update: success.rating.update
+
+smallrye:
+  messaging:
+    observation:
+      enabled: true
+    metrics:
+      micrometer:
+        enabled: true
+
+mp:
+  messaging:
+    outgoing:
+      rating-update:
+        connector: smallrye-rabbitmq
+        exchange:
+          name: ${reference.faf.lobby-exchange}
+          durable: true
+        default-routing-key: ${reference.faf.routing-key.rating-update}
+    incoming:
+      game-results-create:
+        connector: smallrye-rabbitmq
+        exchange:
+          name: ${reference.faf.lobby-exchange}
+          durable: true
+        queue:
+          name: rating.results.create.shared
+          durable: true
+          exclusive: false
+          auto-delete: false
+          single-active-consumer: true
+        routing-keys: ${reference.faf.routing-key.game-results-create}
+
+# Not set for devservices: Dev Services only start when these are unset
+"%prod,tiltservices":
+  quarkus:
+    datasource:
+      username: ${DATABASE_USERNAME:faf-rating-service}
+      password: ${DATABASE_PASSWORD:banana}
+      jdbc:
+        url: jdbc:mariadb://${DATABASE_HOST:localhost}:${DATABASE_PORT:3306}/${DATABASE_NAME:faf_lobby}?ssl=false
+  rabbitmq-host: ${RABBITMQ_HOST:localhost}
+  rabbitmq-port: ${RABBITMQ_PORT:5672}
+  rabbitmq-username: ${RABBITMQ_USER:faf-rating-service}
+  rabbitmq-password: ${RABBITMQ_PASSWORD:banana}
+  rabbitmq-virtual-host: ${RABBITMQ_VHOST:/faf-core}
+
+"%test":
+  quarkus:
+    datasource:
+      jdbc:
+        additional-jdbc-properties:
+          # TestDatabase runs each integration test script as one statement
+          allowMultiQueries: true
+    log:
+      console:
+        json:
+          enabled: false
+      category:
+        "com.faforever":
+          level: DEBUG
+  # The integration tests' RabbitMQTestClient, which plays the lobby gateway and the other services
+  mp:
+    messaging:
+      outgoing:
+        test-lobby:
+          connector: smallrye-rabbitmq
+          exchange:
+            name: ${reference.faf.lobby-exchange}
+            durable: true
+      incoming:
+        # The queue name is also the routing key for replies sent to it through the default exchange
+        test-lobby-messages:
+          connector: smallrye-rabbitmq
+          queue:
+            name: test-lobby-messages
+            exclusive: true
+            auto-delete: true
+          exchange:
+            name: ${reference.faf.lobby-exchange}
+            durable: true
+          routing-keys: "#"
+
+"%devservices":
+  quarkus:
+    devservices:
+      enabled: true
+  rabbitmq-virtual-host: /
+
+"%dev":
+  quarkus:
+    live-reload:
+      instrumentation: true
+    log:
+      console:
+        json:
+          enabled: false
+      category:
+        "com.faforever":
+          level: DEBUG
+        "io.smallrye.reactive.messaging.rabbitmq":
+          level: DEBUG
+    hibernate-orm:
+      log:
+        sql: true

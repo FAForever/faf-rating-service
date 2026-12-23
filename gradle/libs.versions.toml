@@ -1,0 +1,43 @@
+[versions]
+quarkus = "4.0.1"
+
+[libraries]
+# Static analysis
+errorprone-core = { module = "com.google.errorprone:error_prone_core", version = "2.49.0" }
+nullaway = { module = "com.uber.nullaway:nullaway", version = "0.13.4" }
+
+# Quarkus (versions managed by the BOM)
+quarkus-bom = { module = "io.quarkus.platform:quarkus-bom", version.ref = "quarkus" }
+quarkus-container-image-docker = { module = "io.quarkus:quarkus-container-image-docker" }
+quarkus-messaging-rabbitmq = { module = "io.quarkus:quarkus-messaging-rabbitmq" }
+quarkus-config-yaml = { module = "io.quarkus:quarkus-config-yaml" }
+quarkus-jdbc-mariadb = { module = "io.quarkus:quarkus-jdbc-mariadb" }
+quarkus-jackson = { module = "io.quarkus:quarkus-jackson" }
+quarkus-cache = { module = "io.quarkus:quarkus-cache" }
+quarkus-hibernate-orm = { module = "io.quarkus:quarkus-hibernate-orm" }
+quarkus-data-processor = { module = "io.quarkus:quarkus-data-processor", version.ref = "quarkus" }
+quarkus-arc = { module = "io.quarkus:quarkus-arc" }
+quarkus-logging-json = { module = "io.quarkus:quarkus-logging-json" }
+quarkus-micrometer-registry-prometheus = { module = "io.quarkus:quarkus-micrometer-registry-prometheus" }
+quarkus-smallrye-health = { module = "io.quarkus:quarkus-smallrye-health" }
+quarkus-junit = { module = "io.quarkus:quarkus-junit" }
+quarkus-junit-component = { module = "io.quarkus:quarkus-junit-component" }
+quarkus-junit-mockito = { module = "io.quarkus:quarkus-junit-mockito" }
+testcontainers = { module = "org.testcontainers:testcontainers" }
+
+# Other (versions managed by the Quarkus BOM)
+micrometer-java21 = { module = "io.micrometer:micrometer-java21" }
+jakarta-data-api = { module = "jakarta.data:jakarta.data-api" }
+hamcrest = { module = "org.hamcrest:hamcrest" }
+mockito-core = { module = "org.mockito:mockito-core" }
+
+# Other
+lombok = { module = "org.projectlombok:lombok", version = "1.18.42" }
+jsonassert = { module = "org.skyscreamer:jsonassert", version = "1.5.3" }
+jskills = { module = "de.gesundkrank.jskills:jskills", version = "1.1" }
+
+[plugins]
+quarkus = { id = "io.quarkus", version.ref = "quarkus" }
+errorprone = { id = "net.ltgt.errorprone", version = "5.1.0" }
+nullaway = { id = "net.ltgt.nullaway", version = "3.0.0" }
+test-logger = { id = "com.adarshr.test-logger", version = "4.0.0" }
