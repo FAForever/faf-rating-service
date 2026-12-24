@@ -50,7 +50,9 @@ All code is in `src/main/java/com/faforever/server/`:
     - `RatingHandlerRepository` checks a game's validity, loads `game_player_stats` rows as `GamePlayerStats`, and
       groups them into teams by team index, each player in `FFA_TEAM` (team 1) forming a team of their own. Leaderboards
       are cached (`@CacheResult`, cache `leaderboard`) as `Leaderboard` records with their initializer chain.
-    - `RatingService` rates one game:
+    - `RatingService` rates one game. `rate` checks the results, loads the players' ratings, has `calculate` work out
+      the changes (it neither saves nor sends; `applyRating` makes each change), then saves them and sends the
+      updates:
         - It checks the results with `hasKnownResult`, a copy of faf-game-service's `UNKNOWN_RESULT` rules in
           `GameResults.computeOutcomeValidity`. A game whose results don't decide it (more than one victorious team, an
           unknown result without exactly one victorious team, or a draw that not every team claims) is marked

@@ -140,6 +140,8 @@ mp:
 
 "%dev":
   quarkus:
+    management:
+      port: 0
     live-reload:
       instrumentation: true
     log:
