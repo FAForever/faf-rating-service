@@ -38,6 +38,6 @@ jskills = { module = "de.gesundkrank.jskills:jskills", version = "1.1" }
 
 [plugins]
 quarkus = { id = "io.quarkus", version.ref = "quarkus" }
-errorprone = { id = "net.ltgt.errorprone", version = "5.1.0" }
+errorprone = { id = "net.ltgt.errorprone", version = "5.2.0" }
 nullaway = { id = "net.ltgt.nullaway", version = "3.0.0" }
 test-logger = { id = "com.adarshr.test-logger", version = "4.0.0" }
