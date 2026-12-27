@@ -12,6 +12,15 @@ import java.util.Locale;
 @ApplicationScoped
 class RatingMetrics {
 
+    enum GameResult {
+        DECIDED,
+        DRAW,
+        /// Not rated: the results don't decide the game.
+        UNKNOWN;
+
+        private final String tag = name().toLowerCase(Locale.ROOT);
+    }
+
     enum GlobalAdjustment {
         APPLIED,
         BELOW_GLOBAL,
@@ -23,25 +32,19 @@ class RatingMetrics {
 
     private final MeterRegistry meterRegistry;
     private final Counter invalidGameCounter;
-    private final Counter unknownResultGameCounter;
 
     RatingMetrics(MeterRegistry meterRegistry) {
         this.meterRegistry = meterRegistry;
         this.invalidGameCounter = meterRegistry.counter("faf.rating.invalid");
-        this.unknownResultGameCounter = meterRegistry.counter("faf.rating.unknown-result");
     }
 
     void invalidGame() {
         invalidGameCounter.increment();
     }
 
-    void unknownResultGame() {
-        unknownResultGameCounter.increment();
-    }
-
-    void gameRated(Leaderboard leaderboard, boolean draw) {
-        meterRegistry.counter("faf.rating.games", "leaderboard", leaderboard.technicalName(), "result",
-                              draw ? "draw" : "decided").increment();
+    void gameResult(Leaderboard leaderboard, GameResult result) {
+        meterRegistry.counter("faf.rating.games", "leaderboard", leaderboard.technicalName(), "result", result.tag)
+                     .increment();
     }
 
     void ratingCreated(Leaderboard leaderboard) {

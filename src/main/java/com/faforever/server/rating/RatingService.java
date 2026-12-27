@@ -5,6 +5,7 @@ import com.faforever.server.domain.GameValidity;
 import com.faforever.server.domain.LeaderboardRatingEntity;
 import com.faforever.server.domain.LeaderboardRatingJournalEntity;
 import com.faforever.server.message.service.RatingUpdate;
+import com.faforever.server.rating.RatingMetrics.GameResult;
 import com.faforever.server.rating.RatingMetrics.GlobalAdjustment;
 import com.faforever.server.rating.dto.GamePlayerStats;
 import com.faforever.server.rating.dto.GameRateDetails;
@@ -67,7 +68,7 @@ class RatingService {
                      GameValidity.UNKNOWN_RESULT,
                      gameRateDetails.teams().stream().map(GameRateDetails.Team::outcome).toList());
             ratingServiceRepository.updateGameValidity(gameRateDetails.gameId(), GameValidity.UNKNOWN_RESULT);
-            ratingMetrics.unknownResultGame();
+            ratingMetrics.gameResult(gameRateDetails.leaderboard(), GameResult.UNKNOWN);
             return;
         }
 
@@ -78,7 +79,7 @@ class RatingService {
 
         Leaderboard leaderboard = gameRateDetails.leaderboard();
         boolean draw = gameRateDetails.teams().stream().noneMatch(team -> team.outcome() == GameOutcome.VICTORY);
-        ratingMetrics.gameRated(leaderboard, draw);
+        ratingMetrics.gameResult(leaderboard, draw ? GameResult.DRAW : GameResult.DECIDED);
         LOG.info("Rated {} game ({}): {} {} ratings, {} global ratings adjusted", leaderboard.technicalName(),
                  draw ? "draw" : "decided", playerIds.size(), leaderboard.technicalName(),
                  changes.ratings.size() - playerIds.size());

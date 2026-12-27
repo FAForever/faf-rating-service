@@ -1,6 +1,7 @@
 package com.faforever.server.rating;
 
 import com.faforever.server.domain.GameOutcome;
+import com.faforever.server.rating.RatingMetrics.GameResult;
 import com.faforever.server.rating.RatingMetrics.GlobalAdjustment;
 import com.faforever.server.rating.dto.Leaderboard;
 import io.micrometer.core.instrument.DistributionSummary;
@@ -19,23 +20,23 @@ class RatingMetricsTest {
     private final RatingMetrics ratingMetrics = new RatingMetrics(meterRegistry);
 
     @Test
-    void countsInvalidAndUnknownResultGames() {
+    void countsInvalidGames() {
         ratingMetrics.invalidGame();
-        ratingMetrics.unknownResultGame();
-        ratingMetrics.unknownResultGame();
 
         assertThat(meterRegistry.get("faf.rating.invalid").counter().count(), equalTo(1.0));
-        assertThat(meterRegistry.get("faf.rating.unknown-result").counter().count(), equalTo(2.0));
     }
 
     @Test
-    void countsRatedGamesByLeaderboardAndResult() {
-        ratingMetrics.gameRated(LADDER, false);
-        ratingMetrics.gameRated(LADDER, true);
-        ratingMetrics.gameRated(GLOBAL, false);
+    void countsGamesByLeaderboardAndResult() {
+        ratingMetrics.gameResult(LADDER, GameResult.DECIDED);
+        ratingMetrics.gameResult(LADDER, GameResult.DRAW);
+        ratingMetrics.gameResult(LADDER, GameResult.UNKNOWN);
+        ratingMetrics.gameResult(LADDER, GameResult.UNKNOWN);
+        ratingMetrics.gameResult(GLOBAL, GameResult.DECIDED);
 
         assertThat(count("faf.rating.games", "leaderboard", "ladder_1v1", "result", "decided"), equalTo(1.0));
         assertThat(count("faf.rating.games", "leaderboard", "ladder_1v1", "result", "draw"), equalTo(1.0));
+        assertThat(count("faf.rating.games", "leaderboard", "ladder_1v1", "result", "unknown"), equalTo(2.0));
         assertThat(count("faf.rating.games", "leaderboard", "global", "result", "decided"), equalTo(1.0));
     }
 

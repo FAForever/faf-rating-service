@@ -5,6 +5,7 @@ import com.faforever.server.domain.GameValidity;
 import com.faforever.server.domain.LeaderboardRatingEntity;
 import com.faforever.server.domain.LeaderboardRatingJournalEntity;
 import com.faforever.server.message.service.RatingUpdate;
+import com.faforever.server.rating.RatingMetrics.GameResult;
 import com.faforever.server.rating.RatingMetrics.GlobalAdjustment;
 import com.faforever.server.rating.dto.GamePlayerStats;
 import com.faforever.server.rating.dto.GameRateDetails;
@@ -105,7 +106,7 @@ class RatingServiceTest {
         assertThat(update(updates, 2, GLOBAL),
                    equalTo(new RatingUpdate(GAME_ID, 2, GLOBAL.technicalName(), 1400, 180, 1500, 200, DEFEAT)));
 
-        verify(ratingMetrics).gameRated(GLOBAL, false);
+        verify(ratingMetrics).gameResult(GLOBAL, GameResult.DECIDED);
         verify(ratingMetrics).ratingChanged(GLOBAL, VICTORY, 1500, 1600);
         verify(ratingMetrics).ratingChanged(GLOBAL, DEFEAT, 1500, 1400);
         verify(ratingMetrics, never()).ratingCreated(any());
@@ -181,7 +182,7 @@ class RatingServiceTest {
         assertRating(rating1, 1500, 190, 1, 0);
         assertRating(rating2, 1500, 190, 1, 0);
         assertThat(sentUpdates(2).stream().map(RatingUpdate::outcome).toList(), everyItem(equalTo(DRAW)));
-        verify(ratingMetrics).gameRated(GLOBAL, true);
+        verify(ratingMetrics).gameResult(GLOBAL, GameResult.DRAW);
     }
 
     @Test
@@ -403,7 +404,7 @@ class RatingServiceTest {
         ratingService.rate(game);
 
         verify(repository).updateGameValidity(GAME_ID, GameValidity.UNKNOWN_RESULT);
-        verify(ratingMetrics).unknownResultGame();
+        verify(ratingMetrics).gameResult(GLOBAL, GameResult.UNKNOWN);
         verify(trueSkillService, never()).rate(any(), anyMap());
         verify(repository, never()).saveNewLeaderboardRatings(any(), any());
         verify(emitter, never()).send(any(RatingUpdate.class));
